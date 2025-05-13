@@ -1,7 +1,6 @@
 import { useState } from "react";
 import IpfsStorage from "./ipfs_storage"; // Make sure the path is correct
-import axios from 'axios';
-
+import axios from "axios";
 
 export default function UniversityPortal() {
   const [searchTerm, setSearchTerm] = useState("");
@@ -47,79 +46,87 @@ export default function UniversityPortal() {
     setSearchTerm(e.target.value);
   };
 
-  const verificationHistory = [
-    { id: 1, name: "M.ZOHAIB", status: "Verified" },
-    { id: 2, name: "SamirSAEED", status: "Pending" },
-  ];
+  const [verificationHistory, setVerificationHistory] = useState([]);
 
   const handleUploadToIPFS = async () => {
-  if (!selectedFile) {
-    alert("Please select a certificate image first.");
-    return;
-  }
+    if (!selectedFile) {
+      alert("Please select a certificate image first.");
+      return;
+    }
 
-  // STEP 1: Upload the certificate image
-  const imageForm = new FormData();
-  imageForm.append("file", selectedFile);
+    // STEP 1: Upload the certificate image
+    const imageForm = new FormData();
+    imageForm.append("file", selectedFile);
 
-  let imageCID;
-  try {
-    const imgRes = await axios.post(
-      "https://api.pinata.cloud/pinning/pinFileToIPFS",
-      imageForm,
-      {
-        headers: {
-          pinata_api_key: "c778c657c8f6f8fe743a",
-          pinata_secret_api_key: "8e67929400052b61337d28a56095e4d65e24d09763c1c06cdd3e1b493e5852c5",
+    let imageCID;
+    try {
+      const imgRes = await axios.post(
+        "https://api.pinata.cloud/pinning/pinFileToIPFS",
+        imageForm,
+        {
+          headers: {
+            pinata_api_key: "c778c657c8f6f8fe743a",
+            pinata_secret_api_key:
+              "8e67929400052b61337d28a56095e4d65e24d09763c1c06cdd3e1b493e5852c5",
+          },
+        }
+      );
+      imageCID = imgRes.data.IpfsHash;
+    } catch (err) {
+      console.error("❌ Image upload failed:", err);
+      alert("Image upload failed.");
+      return;
+    }
+
+    // STEP 2: Create metadata JSON
+    const metadata = {
+      studentName: uploadForm.studentName,
+      publicKey: uploadForm.publicAddress,
+      degreeDetails: uploadForm.degreeDetails,
+      issueDate: uploadForm.issueDate,
+      certificateImage: `https://gateway.pinata.cloud/ipfs/${imageCID}`,
+    };
+
+    const jsonBlob = new Blob([JSON.stringify(metadata)], {
+      type: "application/json",
+    });
+
+    const jsonForm = new FormData();
+    jsonForm.append("file", jsonBlob, "metadata.json");
+
+    // STEP 3: Upload metadata JSON to IPFS
+    try {
+      const jsonRes = await axios.post(
+        "https://api.pinata.cloud/pinning/pinFileToIPFS",
+        jsonForm,
+        {
+          headers: {
+            pinata_api_key: "c778c657c8f6f8fe743a",
+            pinata_secret_api_key:
+              "8e67929400052b61337d28a56095e4d65e24d09763c1c06cdd3e1b493e5852c5",
+          },
+        }
+      );
+      const finalCID = jsonRes.data.IpfsHash;
+      const fileUrl = `https://gateway.pinata.cloud/ipfs/${finalCID}`;
+      console.log("✅ JSON Uploaded:", fileUrl);
+      setCid(finalCID);
+      setShowIpfs(true);
+      setVerificationHistory((prev) => [
+        ...prev,
+        {
+          id: Date.now(),
+          name: uploadForm.studentName,
+          status: "Pending", // You can change to 'Verified' if needed
+          cid: finalCID,
+          issuedOn: uploadForm.issueDate,
         },
-      }
-    );
-    imageCID = imgRes.data.IpfsHash;
-  } catch (err) {
-    console.error("❌ Image upload failed:", err);
-    alert("Image upload failed.");
-    return;
-  }
-
-  // STEP 2: Create metadata JSON
-  const metadata = {
-    studentName: uploadForm.studentName,
-    publicKey: uploadForm.publicAddress,
-    degreeDetails: uploadForm.degreeDetails,
-    issueDate: uploadForm.issueDate,
-    certificateImage: `https://gateway.pinata.cloud/ipfs/${imageCID}`,
+      ]);
+    } catch (err) {
+      console.error("❌ JSON upload failed:", err);
+      alert("JSON upload failed.");
+    }
   };
-
-  const jsonBlob = new Blob([JSON.stringify(metadata)], {
-    type: "application/json",
-  });
-
-  const jsonForm = new FormData();
-  jsonForm.append("file", jsonBlob, "metadata.json");
-
-  // STEP 3: Upload metadata JSON to IPFS
-  try {
-    const jsonRes = await axios.post(
-      "https://api.pinata.cloud/pinning/pinFileToIPFS",
-      jsonForm,
-      {
-        headers: {
-          pinata_api_key: "c778c657c8f6f8fe743a",
-          pinata_secret_api_key: "8e67929400052b61337d28a56095e4d65e24d09763c1c06cdd3e1b493e5852c5",
-        },
-      }
-    );
-    const finalCID = jsonRes.data.IpfsHash;
-    const fileUrl = `https://gateway.pinata.cloud/ipfs/${finalCID}`;
-    console.log("✅ JSON Uploaded:", fileUrl);
-    setCid(finalCID);
-    setShowIpfs(true);
-  } catch (err) {
-    console.error("❌ JSON upload failed:", err);
-    alert("JSON upload failed.");
-  }
-};
-
 
   return (
     <div
@@ -332,25 +339,39 @@ export default function UniversityPortal() {
                 </tr>
               </thead>
               <tbody>
-                {verificationHistory.map((record) => (
-                  <tr
-                    key={record.id}
-                    className="border-t border-gray-700 text-white"
-                  >
-                    <td className="py-2 px-4">{record.name}</td>
-                    <td className="py-2 px-4">{record.status}</td>
-                    <td className="py-2 px-4 text-center">
-                      <div className="flex justify-center space-x-2">
-                        <button className="bg-cyan-500 hover:bg-cyan-600 py-1 px-3 rounded text-sm">
-                          Resend
-                        </button>
-                        <button className="bg-red-500 hover:bg-red-600 py-1 px-3 rounded text-sm">
-                          Revoke
-                        </button>
-                      </div>
-                    </td>
-                  </tr>
-                ))}
+                {verificationHistory
+                  .filter((record) =>
+                    record.name.toLowerCase().includes(searchTerm.toLowerCase())
+                  )
+                  .map((record) => (
+                    <tr
+                      key={record.id}
+                      className="border-t border-gray-700 text-white"
+                    >
+                      <td className="py-2 px-4">{record.name}</td>
+                      <td className="py-2 px-4">{record.status}</td>
+                      <td className="py-2 px-4 text-center">
+                        <div className="flex justify-center space-x-2">
+                          <button
+                            className="bg-cyan-500 hover:bg-cyan-600 py-1 px-3 rounded text-sm"
+                            onClick={() => alert(`CID: ${record.cid}`)}
+                          >
+                            Resend
+                          </button>
+                          <button
+                            className="bg-red-500 hover:bg-red-600 py-1 px-3 rounded text-sm"
+                            onClick={() =>
+                              setVerificationHistory((prev) =>
+                                prev.filter((r) => r.id !== record.id)
+                              )
+                            }
+                          >
+                            Revoke
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
               </tbody>
             </table>
           </div>
