@@ -11,6 +11,7 @@ import IpfsStorage from './pages/ipfs_storage';
 import ViewFile from './pages/view_file';
 import Whitelist from './pages/whitelist';
 import UniversityPortal from './pages/university_portal';
+import MetaMaskConnect from './MetaMaskConnect';
 
 
 function App() {

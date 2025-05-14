@@ -1,9 +1,11 @@
 import { useState } from 'react';
+import { useNavigate } from "react-router-dom";
 
 export default function Verifier() {
   const [activeMenuItem, setActiveMenuItem] = useState('dashboard');
   const [certStatus, setCertStatus] = useState('Verifying');
   const [fraudStatus, setFraudStatus] = useState('Invalid/Rejected');
+  const navigate = useNavigate();
 
   const handleMenuClick = (menuItem) => {
     setActiveMenuItem(menuItem);
@@ -82,7 +84,7 @@ export default function Verifier() {
           <div className="mb-8">
             <div className="flex justify-between items-center mb-4">
               <h2 className="text-xl font-semibold">Verify Credential</h2>
-              <button className="bg-blue-500 hover:bg-blue-600 text-white py-1 px-4 rounded">
+              <button onClick={() => navigate("/whitelist")} className="bg-blue-500 hover:bg-blue-600 text-white py-1 px-4 rounded">
                 Search Public Key
               </button>
             </div>
