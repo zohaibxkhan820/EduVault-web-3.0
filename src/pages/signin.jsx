@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
+import { connectMetaMask } from "../metamask"; // Ensure this path is correct
 
 export default function SignIn({ onLogin = () => {} }) {
   const navigate = useNavigate();
@@ -10,6 +11,7 @@ export default function SignIn({ onLogin = () => {} }) {
   });
   const [error, setError] = useState("");
   const [isLoading, setIsLoading] = useState(false);
+  const [account, setAccount] = useState(null);  // State for the connected wallet address
 
   const handleChange = (e) => {
     const { name, value, type, checked } = e.target;
@@ -17,8 +19,7 @@ export default function SignIn({ onLogin = () => {} }) {
       ...prev,
       [name]: type === "checkbox" ? checked : value,
     }));
-    // Clear error when user types
-    if (error) setError("");
+    if (error) setError("");  // Clear error when user types
   };
 
   const handleLogin = async () => {
@@ -26,60 +27,66 @@ export default function SignIn({ onLogin = () => {} }) {
       setError("Email and password are required");
       return;
     }
-  
+
     setIsLoading(true);
     setError("");
-  
+
     try {
       const res = await fetch('http://localhost:5000/api/auth/signin', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           email: formData.email,
-          password: formData.password
+          password: formData.password,
         })
       });
-  
-      const data = await res.json();
-  
-      if (!res.ok) throw new Error(data.msg || data.error || 'Login failed');
-  
-      // You can store token in localStorage if needed
-      // localStorage.setItem('token', data.token);
-  
-      const email = data.user.email;
-      const role = data.user.role;
 
-      onLogin(role);
-  
-      switch (role) {
-        case "university":
-          navigate("/university_portal");
-          break;
-        case "hec":
-          navigate("/hec");
-          break;
-          case "verifier":
-            navigate("/verifier");
-            break;
-        default:
-          navigate("/student");
-      }
-  
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.msg || data.error || 'Login failed');
+
+      // Extract user + role robustly
+      const user = data.user || {};
+      const rawRole =
+        (user.roleName ?? user.role ?? user.role_id ?? user.roleId ?? data.role ?? data.role_id ?? "")
+          .toString()
+          .trim()
+          .toLowerCase();
+
+      // Map numeric IDs (edit if your IDs differ)
+      const idMap = { "1": "hec", "2": "university", "3": "verifier", "4": "student" };
+      const role = idMap[rawRole] || rawRole; // supports "3" or "verifier"
+
+      // Optional: persist for later guards
+      localStorage.setItem("user", JSON.stringify({ ...user, role }));
+
+      // If caller needs it
+      onLogin?.(role);
+
+      // Route by role (no default-to-student)
+      if (role === "university") return navigate("/university_portal");
+      if (role === "hec")        return navigate("/hec");
+      if (role === "employer")   return navigate("/verifier");
+      if (role === "student")    return navigate("/student");
+
+      // Unknown role → fail loudly instead of misrouting
+      setError("Unknown role from server. Please check your account role.");
     } catch (err) {
-      setError(err.message);
+      // surface server or network errors
+      setError(err?.message || "Login failed");
     } finally {
       setIsLoading(false);
     }
   };
-  
 
-  const handleConnectWallet = () => {
-    // Handle wallet connection logic here
-    console.log("Connecting wallet...");
-    // This would typically involve integrating with MetaMask or other wallet providers
-    alert("Wallet connection feature will be implemented soon!");
-  };
+const handleMetaMaskConnect = async () => {
+  const address = await connectMetaMask();
+  if (address) {
+    setAccount(address);
+    console.log("Wallet connected:", address);
+  }
+};
+
+
 
   return (
     <div
@@ -101,7 +108,7 @@ export default function SignIn({ onLogin = () => {} }) {
           </div>
         )}
 
-        <div className="space-y-6">
+        <form onSubmit={(e) => { e.preventDefault(); handleLogin(); }} className="space-y-6">
           <div>
             <label htmlFor="email" className="block text-white mb-2">
               Email Address
@@ -113,7 +120,7 @@ export default function SignIn({ onLogin = () => {} }) {
               value={formData.email}
               onChange={handleChange}
               className="w-full p-3 rounded bg-gray-700 text-white"
-              placeholder="For demo: use student@edu.com, university@edu.com, or hec@edu.com"
+              placeholder="example: student@gmail.com"
             />
           </div>
 
@@ -128,7 +135,8 @@ export default function SignIn({ onLogin = () => {} }) {
               value={formData.password}
               onChange={handleChange}
               className="w-full p-3 rounded bg-gray-700 text-white"
-              placeholder="Any password will work for the demo"
+              placeholder="any password
+              "
             />
           </div>
 
@@ -157,15 +165,14 @@ export default function SignIn({ onLogin = () => {} }) {
 
           <button
             type="button"
-            onClick={handleConnectWallet}
+            onClick={handleMetaMaskConnect}
             className="w-full bg-cyan-500 hover:bg-cyan-600 text-white font-medium py-3 px-4 rounded"
           >
-            Connect Wallet
+            {account ? `Connected: ${account}` : "Connect Wallet"}
           </button>
 
           <button
-            type="button"
-            onClick={handleLogin}
+            type="submit"
             disabled={isLoading}
             className={`w-full ${
               isLoading ? "bg-blue-300" : "bg-blue-500 hover:bg-blue-600"
@@ -194,7 +201,7 @@ export default function SignIn({ onLogin = () => {} }) {
           <div className="text-center text-xs text-gray-400 pt-4">
             Secured by Ethereum + IPFS
           </div>
-        </div>
+        </form>
       </div>
     </div>
   );
